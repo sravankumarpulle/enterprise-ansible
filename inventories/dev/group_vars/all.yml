@@ -1,0 +1,11 @@
+environment_name: dev
+ansible_user: svc_ansible
+ansible_become: true
+ansible_become_method: sudo
+vault_mount: kv
+vault_prefix: ansible/dev
+# Vault KV v2 lookup runs on the CI runner; VAULT_TOKEN is provided by OIDC.
+app_db_password: "{{ (lookup('community.hashi_vault.vault_kv2_get', vault_prefix ~ '/database', engine_mount_point=vault_mount, url=lookup('env', 'VAULT_ADDR'), token=lookup('env', 'VAULT_TOKEN'))).secret.password }}"
+app_port: 8080
+app_name: econtracting
+monitoring_endpoint: https://monitoring.example.internal

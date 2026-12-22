@@ -1,0 +1,11 @@
+---
+# Example assumes node_exporter RPM is available in approved internal repositories.
+- name: Install node exporter
+  ansible.builtin.dnf:
+    name: node_exporter
+    state: present
+- name: Enable node exporter
+  ansible.builtin.systemd_service:
+    name: node_exporter
+    state: started
+    enabled: true

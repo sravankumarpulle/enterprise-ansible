@@ -1,0 +1,14 @@
+worker_processes auto;
+events { worker_connections 1024; }
+http {
+  upstream backend {
+{% for host in groups['app'] %}
+    server {{ hostvars[host].ansible_host }}:{{ app_port }};
+{% endfor %}
+  }
+  server {
+    listen 80;
+    location / { proxy_pass http://backend; proxy_set_header Host $host; }
+    location = /health { return 200 'ok'; }
+  }
+}

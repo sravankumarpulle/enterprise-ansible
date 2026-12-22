@@ -1,0 +1,22 @@
+---
+- name: Validate application services
+  hosts: web:app
+  gather_facts: false
+  tasks:
+    - name: Check local service endpoint
+      ansible.builtin.uri:
+        url: "{{ 'http://127.0.0.1/' if 'web' in group_names else 'http://127.0.0.1:' ~ (app_port | string) ~ '/actuator/health' }}"
+        status_code: 200
+      register: check
+      retries: 5
+      delay: 5
+      until: check.status == 200
+- name: Validate database port locally
+  hosts: db
+  gather_facts: false
+  tasks:
+    - name: Wait for PostgreSQL listener
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: 5432
+        timeout: 10

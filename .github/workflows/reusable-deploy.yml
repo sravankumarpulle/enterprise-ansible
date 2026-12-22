@@ -1,0 +1,104 @@
+name: Reusable Ansible deployment
+on:
+  workflow_call:
+    inputs:
+      target_env:
+        required: true
+        type: string
+      operation:
+        required: true
+        type: string
+      artifact_url:
+        type: string
+        default: ''
+      artifact_sha256:
+        type: string
+        default: ''
+      nginx_version:
+        description: Exact approved NGINX RPM version-release
+        required: false
+        type: string
+        default: ''
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  run:
+    # Required reviewers configured in GitHub Settings > Environments, not YAML.
+    environment: ${{ inputs.target_env }}
+    runs-on: [self-hosted, linux, ansible]
+    concurrency:
+      group: ansible-${{ inputs.target_env }}
+      cancel-in-progress: false
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate requested operation
+        env:
+          OP: ${{ inputs.operation }}
+          ENVIRONMENT: ${{ inputs.target_env }}
+          URL: ${{ inputs.artifact_url }}
+          SHA: ${{ inputs.artifact_sha256 }}
+        run: |
+          case "$ENVIRONMENT" in dev|uat|prod) ;; *) exit 1;; esac
+          case "$OP" in configure|deploy|patch|health|upgrade-nginx) ;; *) exit 1;; esac
+          if [ "$OP" = deploy ]; then
+            [[ "$URL" == https://* ]] && [[ "$SHA" =~ ^[a-fA-F0-9]{64}$ ]] || exit 1
+          fi
+      - name: Authenticate to Vault using GitHub OIDC
+        id: vault
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ vars.VAULT_ADDR }}
+          method: jwt
+          role: ansible-${{ inputs.target_env }}
+          path: jwt
+          jwtGithubAudience: vault.workflows
+          exportToken: true
+          secrets: |
+            kv/data/ansible/${{ inputs.target_env }}/ssh private_key | SSH_PRIVATE_KEY
+      - name: Install Ansible dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/ansible-galaxy collection install -r collections/requirements.yml
+      - name: Run approved playbooks
+        shell: bash
+        env:
+          VAULT_ADDR: ${{ vars.VAULT_ADDR }}
+          OP: ${{ inputs.operation }}
+          TARGET_ENV: ${{ inputs.target_env }}
+          ARTIFACT_URL: ${{ inputs.artifact_url }}
+          ARTIFACT_SHA256: ${{ inputs.artifact_sha256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYFILE="$(mktemp)"
+          trap 'rm -f "$KEYFILE"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$KEYFILE"
+          export ANSIBLE_PRIVATE_KEY_FILE="$KEYFILE"
+          INVENTORY="inventories/$TARGET_ENV/hosts.yml"
+          case "$OP" in
+            configure)
+              for p in configure-web configure-app configure-db; do
+                .venv/bin/ansible-playbook -i "$INVENTORY" "playbooks/$p.yml"
+              done ;;
+            deploy)
+              .venv/bin/ansible-playbook -i "$INVENTORY" playbooks/deploy-application.yml \
+                -e "artifact_url=$ARTIFACT_URL" -e "artifact_sha256=$ARTIFACT_SHA256" ;;
+            patch)
+              .venv/bin/ansible-playbook -i "$INVENTORY" playbooks/linux-patching.yml ;;
+            health)
+              .venv/bin/ansible-playbook -i "$INVENTORY" playbooks/health-check.yml ;;
+            upgrade-nginx)
+              if [[ ! "$NGINX_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9._+-]+$ ]]; then
+                echo "Invalid NGINX RPM version-release"
+                exit 1
+              fi
+
+              .venv/bin/ansible-playbook \
+                -i "$INVENTORY" \
+                playbooks/upgrade-nginx.yml \
+                -e "nginx_target_version=$NGINX_VERSION"
+              ;;
+          esac

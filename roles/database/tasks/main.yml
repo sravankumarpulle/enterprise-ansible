@@ -1,0 +1,11 @@
+---
+# DBA-owned database installation, HA configuration and migrations are intentionally separate.
+- name: Install PostgreSQL client tools
+  ansible.builtin.dnf:
+    name: postgresql
+    state: present
+- name: Verify PostgreSQL listener
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 5432
+    timeout: 10

@@ -1,0 +1,10 @@
+---
+- name: Install baseline tools
+  ansible.builtin.dnf:
+    name: [curl, ca-certificates, chrony]
+    state: present
+- name: Enable time synchronization
+  ansible.builtin.systemd_service:
+    name: chronyd
+    state: started
+    enabled: true

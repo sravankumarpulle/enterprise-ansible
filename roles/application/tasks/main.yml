@@ -1,0 +1,27 @@
+---
+- name: Install Java runtime
+  ansible.builtin.dnf:
+    name: java-17-openjdk-headless
+    state: present
+- name: Create application user
+  ansible.builtin.user:
+    name: econtracting
+    system: true
+    shell: /sbin/nologin
+    home: /opt/econtracting
+- name: Create application directory
+  ansible.builtin.file:
+    path: /opt/econtracting
+    state: directory
+    owner: econtracting
+    group: econtracting
+    mode: '0750'
+- name: Deploy application service
+  ansible.builtin.template:
+    src: econtracting.service.j2
+    dest: /etc/systemd/system/econtracting.service
+    mode: '0644'
+  notify: Reload systemd
+- name: Apply systemd changes
+  ansible.builtin.meta: flush_handlers
+# Initial application JAR is installed by deploy-application.yml.

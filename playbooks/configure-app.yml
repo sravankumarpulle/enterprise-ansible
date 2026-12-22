@@ -1,0 +1,10 @@
+---
+- name: Configure app tier
+  hosts: app
+  become: true
+  serial: 1
+  roles:
+    - common
+    - security-hardening
+    - application
+    - monitoring-agent

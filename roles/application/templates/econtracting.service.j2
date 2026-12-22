@@ -1,0 +1,13 @@
+[Unit]
+Description=eContracting application
+After=network-online.target
+[Service]
+User=econtracting
+Group=econtracting
+WorkingDirectory=/opt/econtracting
+ExecStart=/usr/bin/java -jar /opt/econtracting/app.jar --server.port={{ app_port }}
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target

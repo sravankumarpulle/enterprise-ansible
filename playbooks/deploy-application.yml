@@ -1,0 +1,38 @@
+---
+- name: Rolling application release
+  hosts: app
+  become: true
+  serial: 1
+  pre_tasks:
+    - name: Validate artifact inputs
+      ansible.builtin.assert:
+        that:
+          - artifact_url is defined
+          - artifact_url is match('^https://')
+          - artifact_sha256 is defined
+          - artifact_sha256 is match('^[a-fA-F0-9]{64}$')
+  tasks:
+    - name: Deploy verified artifact
+      ansible.builtin.get_url:
+        url: "{{ artifact_url }}"
+        dest: /opt/econtracting/app.jar
+        checksum: "sha256:{{ artifact_sha256 }}"
+        owner: econtracting
+        group: econtracting
+        mode: '0640'
+      notify: Restart application
+    - name: Flush handler before validation
+      ansible.builtin.meta: flush_handlers
+    - name: Verify application health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_port }}/actuator/health"
+        status_code: 200
+      register: result
+      retries: 12
+      delay: 5
+      until: result.status == 200
+  handlers:
+    - name: Restart application
+      ansible.builtin.systemd_service:
+        name: econtracting
+        state: restarted

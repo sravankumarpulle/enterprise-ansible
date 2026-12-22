@@ -1,0 +1,101 @@
+---
+- name: Enterprise rolling NGINX upgrade
+  hosts: web
+  become: true
+  gather_facts: true
+
+  serial: 1
+  any_errors_fatal: true
+
+  vars:
+    nginx_package_spec: "nginx-{{ nginx_target_version }}"
+
+  pre_tasks:
+
+    - name: Validate requested version
+      ansible.builtin.assert:
+        that:
+          - nginx_target_version is defined
+          - nginx_target_version is match(
+              '^[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9._+-]+$'
+            )
+
+    - name: Check installed NGINX package
+      ansible.builtin.command:
+        cmd: rpm -q nginx
+      register: nginx_before
+      changed_when: false
+
+    - name: Display current version
+      ansible.builtin.debug:
+        var: nginx_before.stdout
+
+    - name: Validate existing configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: Backup NGINX configuration
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -czf
+          - "/var/tmp/nginx-{{ ansible_date_time.epoch }}.tar.gz"
+          - -C
+          - /etc
+          - nginx
+
+  tasks:
+
+    # Production prerequisite:
+    # Drain this VM from the F5 load balancer
+    # and wait for active connections to finish.
+
+    - name: Upgrade NGINX to approved version
+      ansible.builtin.dnf:
+        name: "{{ nginx_package_spec }}"
+        state: present
+        update_cache: true
+
+    - name: Validate upgraded NGINX configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: Restart NGINX
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: restarted
+        enabled: true
+
+    - name: Check installed version
+      ansible.builtin.command:
+        cmd: rpm -q --qf '%{VERSION}-%{RELEASE}' nginx
+      register: nginx_after
+      changed_when: false
+
+    - name: Verify target version
+      ansible.builtin.assert:
+        that:
+          - nginx_after.stdout == nginx_target_version
+        fail_msg: "NGINX version verification failed"
+
+    - name: Verify HTTP health
+      ansible.builtin.uri:
+        url: http://127.0.0.1/health
+        status_code: 200
+      register: health
+      retries: 6
+      delay: 10
+      until: health.status == 200
+
+    - name: Display upgrade result
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }} upgraded successfully
+          from {{ nginx_before.stdout }}
+          to {{ nginx_after.stdout }}
+
+    # Production prerequisite:
+    # Re-enable this VM in F5 only after
+    # external application health validation.

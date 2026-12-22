@@ -1,0 +1,10 @@
+---
+- name: Configure web tier
+  hosts: web
+  become: true
+  serial: 1
+  roles:
+    - common
+    - security-hardening
+    - nginx
+    - monitoring-agent
