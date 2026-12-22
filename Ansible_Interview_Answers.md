@@ -13,7 +13,7 @@
 **Answer:** An agentless automation tool for configuration management, provisioning, application deployment and orchestration. I use YAML playbooks and SSH for Linux or WinRM/PSRP for Windows.
 
 ### Q2. What is the control node?
-**Answer:** The system that runs Ansible and connects to managed hosts. In our CI/CD design it is an authorized self-hosted GitHub runner; with AAP, execution nodes run jobs.
+**Answer:** The system that runs Ansible and connects to managed hosts. In our CI/CD design it is an authorized self-hosted GitHub runner; with AAP(Ansible Automation Platform), execution nodes run jobs.
 
 ### Q3. What is an inventory?
 **Answer:** A list or dynamic source of managed hosts, organized into groups such as web, app and db; we keep separate DEV, UAT and PROD inventories.
